@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>English Conversation Practice (Whisper対応)</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: white;
+        }
+        .container {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
+        h1 { text-align:center; margin-bottom:30px; font-size:2.5em; text-shadow:2px 2px 4px rgba(0,0,0,0.3); }
+
+        .setup-section {
+            background: rgba(0,0,0,0.2);
+            border-radius:15px; padding:20px; margin-bottom:20px;
+        }
+        .input-group { margin-bottom:15px; }
+        .input-group label { display:block; margin-bottom:5px; font-weight:bold; }
+        input, textarea, select {
+            width:100%; padding:12px; border:none; border-radius:8px;
+            background: rgba(255,255,255,0.9); color:#333; font-size:14px; box-sizing:border-box;
+        }
+        textarea { resize:vertical; min-height:80px; }
+        .level-selector { display:flex; gap:10px; margin-bottom:15px; }
+        .level-btn {
+            flex:1; padding:10px 15px; border:none; border-radius:25px;
+            background: rgba(255,255,255,0.2); color:white; cursor:pointer; transition:all .3s; font-size:14px;
+        }
+        .level-btn.active { background:#4CAF50; box-shadow:0 4px 15px rgba(76,175,80,0.4); }
+        .start-btn { width:100%; padding:15px; background:#FF5722; color:white; border:none; border-radius:10px; font-size:18px; cursor:pointer; transition:all .3s; }
+        .conversation-area {
+            background: rgba(0,0,0,0.2); border-radius:15px; padding:20px;
+            margin-bottom:20px; min-height:300px; max-height:400px; overflow-y:auto;
+            display:flex; flex-direction:column; gap:15px;
+        }
+        .message { padding:15px; border-radius:15px; max-width:80%; word-wrap:break-word; animation:fadeIn .5s ease; position:relative; }
+        @keyframes fadeIn { from {opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);} }
+
+        .user-message { background:#2196F3; align-self:flex-end; margin-left:auto; color:white; }
+        .user-translation {
+            background: #1976D2; /* ユーザー翻訳は同じ右寄せ系の色 */
+            align-self: flex-end;
+            margin-left: auto;
+            font-size: 14px;
+            margin-top: -8px;
+            opacity: 0.95;
+            border-radius: 12px;
+            padding: 10px 12px;
+        }
+
+        .ai-message { background:#4CAF50; align-self:flex-start; color:white; }
+        .ai-message.hidden-text { background:#666; align-self:flex-start; font-style:italic; opacity:0.8; }
+        .correction { background:#FF9800; align-self:flex-start; font-size:14px; margin-top:-10px; }
+        .translation { background:#9C27B0; align-self:flex-start; font-size:14px; margin-top:-5px; }
+
+        .controls { display:grid; grid-template-columns:1fr 1fr; gap:15px; margin-bottom:20px; }
+        .control-btn { padding:12px 20px; border:none; border-radius:8px; font-size:16px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; }
+        .mic-btn { background:#f44336; color:white; }
+        .mic-btn.listening { background:#FF5722; animation:pulse 1s infinite; }
+        @keyframes pulse { 0%{ box-shadow:0 0 0 0 rgba(255,87,34,0.7); } 70% { box-shadow:0 0 0 10px rgba(255,87,34,0); } 100% { box-shadow:0 0 0 0 rgba(255,87,34,0);} }
+        .repeat-btn { background:#9C27B0; color:white; }
+
+        .text-controls { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+        .text-btn { padding:10px 15px; border:none; border-radius:8px; cursor:pointer; transition:all .3s; font-size:14px; }
+        .text-btn:disabled { opacity:0.5; cursor:not-allowed; }
+        .english-btn { background:#2196F3; color:white; }
+        .japanese-btn { background:#FF9800; color:white; }
+
+        .hidden { display:none !important; }
+        .status { text-align:center; margin-top:10px; font-style:italic; opacity:0.8; }
+        .scenario-examples { font-size:12px; color: rgba(255,255,255,0.8); margin-top:5px; }
+        .api-key-input { width:100%; padding:12px; border:none; border-radius:8px; background:rgba(255,255,255,0.9); color:#333; font-size:14px; margin-bottom:20px; box-sizing:border-box; }
+        .back-btn { background:#666; color:white; padding:8px 15px; border:none; border-radius:5px; cursor:pointer; margin-bottom:15px; }
+        .current-scenario { background: rgba(255,255,255,0.1); padding:10px; border-radius:8px; margin-bottom:15px; font-size:14px; }
+        .text-hint { text-align:center; font-size:14px; color: rgba(255,255,255,0.8); margin-bottom:10px; }
+
+        /* small screens tweak */
+        @media (max-width:420px) {
+            .message { max-width: 95%; }
+            .controls { grid-template-columns: 1fr; }
+            .text-controls { grid-template-columns: 1fr 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎯 English Practice (Whisper対応)</h1>
+
+        <!-- 設定画面 -->
+        <div id="setupScreen">
+            <input type="password" id="apiKey" class="api-key-input" placeholder="OpenAI / Groq の API Key を入力してください...">
+
+            <div class="setup-section">
+                <h3>🎭 シナリオ設定</h3>
+                <div class="input-group">
+                    <label>状況（日本語で入力）</label>
+                    <textarea id="situation" placeholder="例：カフェで注文をしている、空港でチェックインをしている、友達と映画について話している"></textarea>
+                    <div class="scenario-examples">💡 例：レストランで注文、道案内を聞く、買い物、自己紹介、趣味の話など</div>
+                </div>
+
+                <div class="input-group">
+                    <label>相手の性格・役割</label>
+                    <textarea id="personality" placeholder="例：親切なカフェの店員、フレンドリーな同僚、丁寧なホテルスタッフ"></textarea>
+                    <div class="scenario-examples">💡 例：優しい先生、明るい友人、真面目な上司、親切な店員など</div>
+                </div>
+
+                <div class="input-group">
+                    <label>レベル設定</label>
+                    <div class="level-selector">
+                        <button class="level-btn active" data-level="beginner">👶 初級</button>
+                        <button class="level-btn" data-level="intermediate">🧑 中級</button>
+                        <button class="level-btn" data-level="advanced">🎓 上級</button>
+                    </div>
+                </div>
+
+                <button class="start-btn" id="startConversation">🚀 会話を始める</button>
+            </div>
+        </div>
+
+        <!-- 会話画面 -->
+        <div id="conversationScreen" class="conversation-screen hidden">
+            <button class="back-btn" id="backBtn">← 設定に戻る</button>
+
+            <div class="current-scenario" id="currentScenario"></div>
+
+            <div class="conversation-area" id="conversationArea"></div>
+
+            <div class="controls">
+                <button class="control-btn mic-btn" id="micBtn">🎤 録音</button>
+                <button class="control-btn repeat-btn" id="repeatBtn">🔄 もう一度聞く</button>
+            </div>
+
+            <div class="text-hint" id="textHint">テキストを表示するには下のボタンを押してください</div>
+
+            <div class="text-controls">
+                <button class="text-btn english-btn" id="englishBtn" disabled>📝 英語で表示</button>
+                <button class="text-btn japanese-btn" id="japaneseBtn" disabled>🇯🇵 日本語で表示</button>
+            </div>
+
+            <div class="status" id="status">Ready to practice!</div>
+        </div>
+    </div>
+
+    <script>
+        class EnglishConversationApp {
+            constructor() {
+                this.apiKey = '';
+                this.apiUrl = 'https://api.groq.com/openai/v1/chat/completions'; // 既存の Groq 呼び出し用 URL（必要なら変更）
+                this.conversationLevel = 'beginner';
+                this.conversationHistory = [];
+                this.isRecording = false;
+                this.mediaRecorder = null;
+                this.recordedChunks = [];
+                this.lastAiMessage = '';
+                this.lastAiMessageElement = null;
+                this.situation = '';
+                this.personality = '';
+                this.pendingCorrection = null;
+
+                this.initializeElements();
+                this.setupEventListeners();
+                this.initRecording(); // MediaRecorder の準備（ユーザー許可は録音時に求められる）
+            }
+
+            initializeElements() {
+                // Setup screen elements
+                this.apiKeyInput = document.getElementById('apiKey');
+                this.situationInput = document.getElementById('situation');
+                this.personalityInput = document.getElementById('personality');
+                this.startBtn = document.getElementById('startConversation');
+
+                // Conversation screen elements
+                this.conversationArea = document.getElementById('conversationArea');
+                this.micBtn = document.getElementById('micBtn');
+                this.repeatBtn = document.getElementById('repeatBtn');
+                this.englishBtn = document.getElementById('englishBtn');
+                this.japaneseBtn = document.getElementById('japaneseBtn');
+                this.status = document.getElementById('status');
+                this.backBtn = document.getElementById('backBtn');
+                this.currentScenario = document.getElementById('currentScenario');
+                this.textHint = document.getElementById('textHint');
+
+                // Screens
+                this.setupScreen = document.getElementById('setupScreen');
+                this.conversationScreen = document.getElementById('conversationScreen');
+            }
+
+            setupEventListeners() {
+                // API Key
+                this.apiKeyInput.addEventListener('change', (e) => {
+                    this.apiKey = e.target.value.trim();
+                });
+
+                // Level selection
+                document.querySelectorAll('.level-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        document.querySelector('.level-btn.active').classList.remove('active');
+                        e.target.classList.add('active');
+                        this.conversationLevel = e.target.dataset.level;
+                    });
+                });
+
+                // Start conversation
+                this.startBtn.addEventListener('click', () => this.startConversation());
+
+                // Back button
+                this.backBtn.addEventListener('click', () => this.backToSetup());
+
+                // Mic button (録音のトグル)
+                this.micBtn.addEventListener('click', () => {
+                    if (!this.apiKey) {
+                        alert('Please enter your API key first!');
+                        return;
+                    }
+                    if (!this.isRecording) {
+                        this.startRecording();
+                    } else {
+                        this.stopRecording();
+                    }
+                });
+
+                // Repeat button
+                this.repeatBtn.addEventListener('click', () => this.repeatLastMessage());
+
+                // Text display buttons
+                this.englishBtn.addEventListener('click', () => this.showText('english'));
+                this.japaneseBtn.addEventListener('click', () => this.showText('japanese'));
+            }
+
+            initRecording() {
+                // Feature-detect MediaRecorder
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    this.updateStatus('このブラウザは録音に対応していません');
+                    // micBtn を無効化する
+                    this.micBtn.disabled = true;
+                }
+            }
+
+            async startConversation() {
+                if (!this.apiKey) {
+                    alert('APIキーを入力してください');
+                    return;
+                }
+
+                this.situation = this.situationInput.value || 'カフェで注文をしている';
+                this.personality = this.personalityInput.value || '親切な店員';
+
+                // Switch to conversation screen
+                this.setupScreen.classList.add('hidden');
+                this.conversationScreen.classList.remove('hidden');
+
+                // Display current scenario
+                this.currentScenario.textContent = `状況: ${this.situation} | 相手: ${this.personality} | レベル: ${this.getLevelText()}`;
+
+                // Clear conversation
+                this.conversationHistory = [];
+                this.conversationArea.innerHTML = '';
+                this.lastAiMessage = '';
+                this.lastAiMessageElement = null;
+                this.pendingCorrection = null;
+
+                // Disable text buttons initially
+                this.disableTextButtons();
+
+                // Get initial AI message
+                this.updateStatus('会話を開始しています...');
+                const initialMessage = await this.getInitialMessage();
+
+                // Add as hidden message
+                this.addHiddenAiMessage(initialMessage);
+                this.lastAiMessage = initialMessage;
+                this.speak(initialMessage);
+
+                // Enable text display buttons
+                this.enableTextButtons();
+            }
+
+            async getInitialMessage() {
+                const levelInstructions = {
+                    beginner: '非常にシンプルな英語を使い、短い文で話してください。基本的な単語のみ使用。',
+                    intermediate: '日常的な英語を使い、自然な会話をしてください。',
+                    advanced: '自然で流暢な英語を使い、複雑な表現も含めて話してください。'
+                };
+
+                const systemPrompt = `あなたは英会話の練習相手です。
+設定:
+- 状況: ${this.situation}
+- あなたの性格/役割: ${this.personality}
+- レベル: ${levelInstructions[this.conversationLevel]}
+
+まず最初に、この状況で自然に話しかけてください。相手（学習者）から話しかけられるのを待つのではなく、あなたから会話を始めてください。
+
+学習者の英語に文法や語彙の明らかな間違いがあった場合は、自然に正しい表現を示してください。
+
+常に親切で励ましの気持ちを持って接してください。`;
+
+                return await this.sendToGroq('', [], systemPrompt);
+            }
+
+            async processUserInput(userSpeech) {
+                const levelInstructions = {
+                    beginner: '非常にシンプルな英語を使い、短い文で話してください。基本的な単語のみ使用。',
+                    intermediate: '日常的な英語を使い、自然な会話をしてください。',
+                    advanced: '自然で流暢な英語を使い、複雑な表現も含めて話してください。'
+                };
+
+                const systemPrompt = `あなたは英会話の練習相手です。
+設定:
+- 状況: ${this.situation}
+- あなたの性格/役割: ${this.personality}
+- レベル: ${levelInstructions[this.conversationLevel]}
+
+学習者の発言: "${userSpeech}"
+
+以下のフォーマットで応答してください:
+CORRECTION: [文法や表現に明らかな間違いがある場合のみ、日本語で簡潔な修正を記載。問題がない場合は"なし"]
+RESPONSE: [自然な会話の続きを英語で]`;
+
+                const fullResponse = await this.sendToGroq(userSpeech, this.conversationHistory, systemPrompt);
+
+                // Parse the response
+                const correctionMatch = fullResponse.match(/CORRECTION:\s*(.*?)(?=\nRESPONSE:|$)/s);
+                const responseMatch = fullResponse.match(/RESPONSE:\s*(.*)/s);
+
+                const correction = correctionMatch && correctionMatch[1].trim() !== 'なし' ? correctionMatch[1].trim() : null;
+                const response = responseMatch ? responseMatch[1].trim() : fullResponse;
+
+                // Add to conversation history
+                this.conversationHistory.push(
+                    { role: "user", content: userSpeech },
+                    { role: "assistant", content: response }
+                );
+
+                return { correction, response };
+            }
+
+            async sendToGroq(userMessage, history, systemPrompt) {
+                try {
+                    const messages = [
+                        { role: "system", content: systemPrompt },
+                        ...history
+                    ];
+
+                    if (userMessage) {
+                        messages.push({ role: "user", content: userMessage });
+                    }
+
+                    const response = await fetch(this.apiUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${this.apiKey}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            model: "llama-3.3-70b-versatile",
+                            messages: messages,
+                            max_tokens: 200,
+                            temperature: 0.8
+                        })
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`API Error: ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    return data.choices[0].message.content;
+
+                } catch (error) {
+                    console.error('Groq API Error:', error);
+                    return "Sorry, I'm having trouble connecting. Please try again.";
+                }
+            }
+
+            addMessage(sender, text) {
+                const messageDiv = document.createElement('div');
+
+                if (sender === 'correction') {
+                    messageDiv.className = 'message correction';
+                    messageDiv.innerHTML = `💡 <strong>添削:</strong> ${text}`;
+                } else if (sender === 'translation') {
+                    // AI側の翻訳（左寄せ）
+                    messageDiv.className = 'message translation';
+                    messageDiv.textContent = text;
+                } else if (sender === 'user') {
+                    messageDiv.className = 'message user-message';
+                    messageDiv.textContent = text;
+                } else {
+                    messageDiv.className = `message ${sender === 'ai' ? 'ai-message' : 'ai-message'}`;
+                    messageDiv.textContent = text;
+                }
+
+                this.conversationArea.appendChild(messageDiv);
+                this.conversationArea.scrollTop = this.conversationArea.scrollHeight;
+            }
+
+            // ユーザーの発言の下に右側表示で日本語訳を入れる関数
+            addUserTranslation(text) {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = 'message user-translation';
+                messageDiv.textContent = `🇯🇵 ${text}`;
+                this.conversationArea.appendChild(messageDiv);
+                this.conversationArea.scrollTop = this.conversationArea.scrollHeight;
+            }
+
+            addHiddenAiMessage(text) {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = 'message ai-message hidden-text';
+                messageDiv.textContent = '🔊 音声で応答しました（テキストを見るには下のボタンを押してください）';
+                this.lastAiMessageElement = messageDiv;
+                this.conversationArea.appendChild(messageDiv);
+                this.conversationArea.scrollTop = this.conversationArea.scrollHeight;
+            }
+
+            async showText(language) {
+                if (!this.lastAiMessage) return;
+
+                // If there is still the hidden element, remove it (only once)
+                if (this.lastAiMessageElement) {
+                    this.lastAiMessageElement.remove();
+                    this.lastAiMessageElement = null;
+                }
+
+                if (language === 'japanese') {
+                    this.updateStatus('翻訳中...');
+                    const translation = await this.translateToJapanese(this.lastAiMessage);
+                    // AI側の日本語訳（左寄せ）は既存の addMessage('translation', ...) を使う
+                    this.addMessage('translation', `🇯🇵 ${translation}`);
+                } else {
+                    // Show the original English message (AI)
+                    this.addMessage('ai', this.lastAiMessage);
+                }
+
+                // 両方のボタンは無効化しない（何度でも表示可能）
+                this.textHint.style.display = 'none';
+                this.updateStatus('準備完了！');
+            }
+
+            async translateToJapanese(text) {
+                const systemPrompt = "以下の英文を自然な日本語に翻訳してください。翻訳のみを返してください。";
+
+                try {
+                    const response = await fetch(this.apiUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${this.apiKey}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            model: "llama-3.3-70b-versatile",
+                            messages: [
+                                { role: "system", content: systemPrompt },
+                                { role: "user", content: text }
+                            ],
+                            max_tokens: 150,
+                            temperature: 0.3
+                        })
+                    });
+
+                    if (!response.ok) {
+                        console.error('Translation API error', response.status);
+                        return "翻訳に失敗しました";
+                    }
+
+                    const data = await response.json();
+                    return data.choices[0].message.content;
+                } catch (error) {
+                    console.error('Translation error', error);
+                    return "翻訳に失敗しました";
+                }
+            }
+
+            enableTextButtons() {
+                this.englishBtn.disabled = false;
+                this.japaneseBtn.disabled = false;
+                this.textHint.style.display = 'block';
+            }
+
+            disableTextButtons() {
+                this.englishBtn.disabled = true;
+                this.japaneseBtn.disabled = true;
+                this.textHint.style.display = 'none';
+            }
+
+            speak(text) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'en-US';
+                utterance.rate = 0.8;
+                utterance.pitch = 1.2;
+
+                const voices = speechSynthesis.getVoices();
+                const femaleVoice = voices.find(voice =>
+                    voice.lang && voice.lang.startsWith('en') &&
+                    (voice.name && (voice.name.includes('Female') || voice.name.includes('female')))
+                );
+                if (femaleVoice) {
+                    utterance.voice = femaleVoice;
+                }
+
+                speechSynthesis.speak(utterance);
+            }
+
+            repeatLastMessage() {
+                if (this.lastAiMessage) {
+                    this.speak(this.lastAiMessage);
+                    this.updateStatus('もう一度再生しています...');
+                }
+            }
+
+            backToSetup() {
+                this.setupScreen.classList.remove('hidden');
+                this.conversationScreen.classList.add('hidden');
+                speechSynthesis.cancel();
+            }
+
+            startRecording() {
+                // 録音を開始
+                navigator.mediaDevices.getUserMedia({ audio: true })
+                    .then(stream => {
+                        this.recordedChunks = [];
+                        this.mediaRecorder = new MediaRecorder(stream);
+                        this.mediaRecorder.ondataavailable = e => {
+                            if (e.data && e.data.size > 0) {
+                                this.recordedChunks.push(e.data);
+                            }
+                        };
+                        this.mediaRecorder.onstop = async () => {
+                            const audioBlob = new Blob(this.recordedChunks, { type: 'audio/webm' });
+                            // 録音が終わったら Whisper に投げて文字起こし
+                            this.updateStatus('アップロード中... 文字起こししています...');
+                            try {
+                                const userSpeech = await this.transcribeAudio(audioBlob);
+                                if (userSpeech && userSpeech.trim().length > 0) {
+                                    // 右側にユーザー発言（英語）
+                                    this.addMessage('user', userSpeech);
+
+                                    // ユーザー発言の日本語訳を右側に追加
+                                    const userTranslation = await this.translateToJapanese(userSpeech);
+                                    this.addUserTranslation(userTranslation);
+
+                                    // 処理（AI応答）へ渡す
+                                    this.updateStatus('考え中...');
+                                    const result = await this.processUserInput(userSpeech);
+
+                                    if (result.correction) {
+                                        this.addMessage('correction', result.correction);
+                                        this.pendingCorrection = result.correction;
+                                    }
+
+                                    this.addHiddenAiMessage(result.response);
+                                    this.lastAiMessage = result.response;
+                                    this.speak(result.response);
+
+                                    // Enable text display buttons
+                                    this.enableTextButtons();
+                                } else {
+                                    this.updateStatus('文字起こしできませんでした。もう一度試してください。');
+                                }
+                            } catch (err) {
+                                console.error('Transcription error', err);
+                                this.updateStatus('文字起こしに失敗しました');
+                            }
+                        };
+
+                        this.mediaRecorder.start();
+                        this.isRecording = true;
+                        this.micBtn.classList.add('listening');
+                        this.micBtn.textContent = '⏺ 録音中…（タップで停止）';
+                        this.updateStatus('録音中…話してください');
+                    })
+                    .catch(err => {
+                        console.error('getUserMedia error', err);
+                        alert('マイクの使用を許可してください（マイクが使えない、または許可されていません）');
+                    });
+            }
+
+            stopRecording() {
+                if (this.mediaRecorder && this.isRecording) {
+                    // stop triggers onstop handler
+                    this.mediaRecorder.stop();
+                    // stop all tracks to release mic
+                    if (this.mediaRecorder.stream) {
+                        this.mediaRecorder.stream.getTracks().forEach(t => t.stop());
+                    }
+                }
+                this.isRecording = false;
+                this.micBtn.classList.remove('listening');
+                this.micBtn.textContent = '🎤 録音';
+                this.updateStatus('準備完了！');
+            }
+
+            async transcribeAudio(audioBlob) {
+                // Whisper (OpenAI) の transcription API に投げる例
+                // 注意: API キーは this.apiKey を使用。セキュリティ上はサーバー経由で送ることを推奨します。
+                const formData = new FormData();
+                formData.append('file', audioBlob, 'speech.webm');
+                // Groq の Whisper モデル名（例: "whisper-large-v3"）を指定
+                formData.append('model', 'whisper-large-v3');
+
+                try {
+                    const resp = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${this.apiKey}`
+                        },
+                        body: formData
+                    });
+
+                    if (!resp.ok) {
+                        console.error('Groq Whisper API error', resp.status, await resp.text());
+                        throw new Error('Groq Whisper API error');
+                    }
+
+                    const data = await resp.json();
+                    // OpenAI のレスポンスは { text: "..." }
+                    return data.text;
+                } catch (error) {
+                    console.error('transcribeAudio error', error);
+                    throw error;
+                }
+            }
+
+            updateStatus(message) {
+                this.status.textContent = message;
+            }
+
+            getLevelText() {
+                const levels = { beginner: '初級', intermediate: '中級', advanced: '上級' };
+                return levels[this.conversationLevel];
+            }
+        }
+
+        // Initialize app
+        document.addEventListener('DOMContentLoaded', () => {
+            new EnglishConversationApp();
+        });
+
+        // voices may load later
+        speechSynthesis.onvoiceschanged = () => { console.log('Voices loaded'); };
+    </script>
+</body>
+</html>
